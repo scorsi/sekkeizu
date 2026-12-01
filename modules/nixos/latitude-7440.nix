@@ -6,7 +6,50 @@
 { inputs, ... }:
 {
   flake.modules.nixos.latitude-7440 =
-    { modulesPath, pkgs, ... }:
+    {
+      config,
+      lib,
+      modulesPath,
+      pkgs,
+      ...
+    }:
+    let
+      # nixpkgs packages 5.15.285 (firmware 5.15.10.0), which predates Dell's ReVault fixes. Same
+      # package, newer release from Ubuntu's OEM repo: its fetchgit argument is the only way in, as
+      # the driver and the firmware path it bakes in both come from that one source.
+      broadcomDriver = pkgs.libfprint-2-tod1-broadcom.override {
+        fetchgit =
+          _:
+          pkgs.fetchgit {
+            url = "https://git.launchpad.net/~oem-solutions-engineers/libfprint-2-tod1-broadcom";
+            rev = "82932a7dfad6ab50f661964c2e02c2b39d01fb3e"; # 5.15.377-5.15.021.0-0ubuntu1~oem1
+            hash = "sha256-dTNLpyxFUfF506IoI+q5I/eTseiO6B5gF7CTYD/mUKg=";
+          };
+      };
+      # Pinned to the commit that was read before trusting it inside fprintd (runs as root).
+      hostEventShim = pkgs.stdenv.mkDerivation {
+        pname = "bcm-cv-host-event-shim";
+        version = "0-unstable-2026-09-06";
+        src = pkgs.fetchFromGitHub {
+          owner = "GrecAndrei";
+          repo = "controlvault-fingerprint-passkey-toolkit";
+          rev = "ea81ae2839c2be006dd7c00a29e8dd99a3f2d75b";
+          hash = "sha256-idDWxDOtP7vv0F80yYQ+ExdsNA1ATELMhP0BtW3lzcI=";
+        };
+        sourceRoot = "source/broadcom-host-event-shim";
+        # Its fallback lookup of the driver assumes an FHS path; give it the one fprintd loads.
+        postPatch = ''
+          substituteInPlace bcm_cv_host_event_shim.c \
+            --replace-fail /usr/lib/libfprint-2/tod-1/libfprint-2-tod-1-broadcom.so \
+              ${broadcomDriver}${broadcomDriver.driverPath}/libfprint-2-tod-1-broadcom.so
+        '';
+        # Fortify flags the ignored write() results; -Werror would make that fatal.
+        env.CFLAGS = "-O2 -g -Wall -Wextra -Werror -Wno-unused-result -fPIC";
+        doCheck = true;
+        checkTarget = "check";
+        installPhase = "install -D -m 444 libbcm-cv-host-event-shim.so -t $out/lib";
+      };
+    in
     {
       imports = [
         (modulesPath + "/installer/scan/not-detected.nix")
@@ -52,6 +95,34 @@
         extraPackages = [ pkgs.intel-media-driver ]; # VA-API video decoding on Iris Xe
       };
       hardware.bluetooth.enable = true;
+
+      # Mostly plugged in: charging stops at 80 % and resumes below 75 %, which wears the battery far
+      # less than Dell's Adaptive mode. Start before end: the kernel refuses a start above the end. On "add"
+      # only: the battery sends a "change" event at every percent.
+      services.udev.extraRules = ''
+        ACTION=="add", SUBSYSTEM=="power_supply", KERNEL=="BAT0", ATTR{charge_control_start_threshold}="75", ATTR{charge_control_end_threshold}="80", ATTR{charge_types}="Custom"
+      '';
+
+      # Fingerprint reader: Broadcom 58200 in the ControlVault 3 (0a5c:5843), Dell's proprietary
+      # libfprint TOD driver. Enroll with `fprintd-enroll`; the LUKS passphrase stays a passphrase.
+      services.fprintd = {
+        enable = true;
+        tod = {
+          enable = true;
+          driver = broadcomDriver;
+        };
+      };
+      # Before committing a template the chip asks the host for the time (interrupt 5 on endpoint
+      # 0x85). Dell's Windows driver answers; Broadcom's Linux blob never does, so enrollment dies with
+      # "Device status = (11)". The shim, preloaded into fprintd only, answers that one event.
+      systemd.services.fprintd.environment.LD_PRELOAD =
+        "${hostEventShim}/lib/libbcm-cv-host-event-shim.so";
+      nixpkgs.config.allowUnfreePackages = [ "libfprint-2-tod1-broadcom" ];
+      # By default fprintd comes first and a typed password waits for the finger to time out. Password
+      # first instead: typed, it is checked at once; Enter on an empty field hands over to the finger.
+      security.pam.services = lib.genAttrs [ "sudo" "swaylock" "polkit-1" ] (service: {
+        rules.auth.fprintd.order = config.security.pam.services.${service}.rules.auth.unix.order + 10;
+      });
 
       # Dell ships BIOS and dock firmware through LVFS.
       services.fwupd.enable = true;
