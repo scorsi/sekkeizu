@@ -84,6 +84,11 @@
 
       # Nerd Font icon from its code point: keeps this file ASCII-only.
       glyph = code: builtins.fromJSON ''"\u${code}"'';
+      # Between an icon and its value: an em space. Plain spaces are narrow in Inter and Nerd Font
+      # icons overflow to their right, so two of them still read as glued.
+      gap = glyph "2003";
+      # Half that after the narrow icons (bolt, plug), which do not overflow.
+      gapNarrow = glyph "2002";
 
       swaymsg = "${osConfig.programs.sway.package}/bin/swaymsg";
       swayosd = "${config.services.swayosd.package}/bin/swayosd-client";
@@ -138,6 +143,27 @@
         ];
         text = ''
           cliphist list | fuzzel --dmenu --prompt "Clipboard > " | cliphist decode | wl-copy
+        '';
+      };
+
+      # GPU load for waybar, root-free: i915 counts the time the GPU spends in RC6 (power-gated idle),
+      # load is the rest of the interval. One JSON line every 2 s for a continuous custom module.
+      # shortcut: "awake" is not "fully busy", so it reads high on light work; intel_gpu_top would be
+      # exact but needs CAP_PERFMON.
+      gpuLoad = pkgs.writeShellApplication {
+        name = "waybar-gpu-load";
+        runtimeInputs = [ pkgs.coreutils ];
+        text = ''
+          rc6=$(echo /sys/class/drm/card*/gt/gt0/rc6_residency_ms)
+          [ -r "$rc6" ] || { echo "{\"text\": \"n/a\"}"; exit 0; }
+          read -r idle0 < "$rc6"; t0=$(date +%s%3N)
+          while sleep 2; do
+            read -r idle1 < "$rc6"; t1=$(date +%s%3N)
+            load=$(( 100 - 100 * (idle1 - idle0) / (t1 - t0) ))
+            [ "$load" -lt 0 ] && load=0
+            echo "{\"text\": \"$load%\", \"tooltip\": \"GPU awake $load% of the time\", \"percentage\": $load}"
+            idle0=$idle1; t0=$t1
+          done
         '';
       };
 
@@ -483,22 +509,70 @@
             "sway/mode"
           ];
           modules-center = [ "clock" ];
+          # One small pill per category, styled like the left and centre ones.
           modules-right = [
-            "tray"
-            "idle_inhibitor"
-            "network"
-            "bluetooth"
-            "wireplumber"
-            "backlight"
-            "power-profiles-daemon"
-            "battery"
-            "custom/notification"
-            "custom/power"
+            "group/system"
+            "group/connection"
+            "group/hardware"
+            "group/session"
           ];
+          # Groups stack vertically unless told otherwise.
+          "group/system" = {
+            orientation = "horizontal";
+            modules = [
+              "cpu"
+              "memory"
+              "custom/gpu"
+            ];
+          };
+          "group/connection" = {
+            orientation = "horizontal";
+            modules = [
+              "network"
+              "bluetooth"
+            ];
+          };
+          "group/hardware" = {
+            orientation = "horizontal";
+            modules = [
+              "wireplumber"
+              "backlight"
+              "power-profiles-daemon"
+              "battery"
+            ];
+          };
+          "group/session" = {
+            orientation = "horizontal";
+            modules = [
+              "tray"
+              "idle_inhibitor"
+              "custom/notification"
+              "custom/power"
+            ];
+          };
 
           "sway/workspaces" = {
             all-outputs = true;
             format = "{name}";
+          };
+
+          # A permanent mini top; a click opens the real one.
+          cpu = {
+            interval = 2;
+            format = "${glyph "f4bc"}${gap}{usage}%";
+            on-click = "foot -e btop";
+          };
+          memory = {
+            interval = 5;
+            format = "${glyph "efc5"}${gap}{percentage}%";
+            tooltip-format = "{used:0.1f} / {total:0.1f} GiB";
+            on-click = "foot -e btop";
+          };
+          "custom/gpu" = {
+            exec = lib.getExe gpuLoad;
+            return-type = "json";
+            format = "${glyph "f1b2"}${gap}{}";
+            on-click = "foot -e btop";
           };
 
           "custom/notification" = {
@@ -579,8 +653,8 @@
           };
 
           wireplumber = {
-            format = "{icon}  {volume}%";
-            format-muted = "${glyph "f026"}  muted";
+            format = "{icon}${gap}{volume}%";
+            format-muted = "${glyph "f026"}${gap}muted";
             format-icons = [
               (glyph "f027")
               (glyph "f028")
@@ -591,7 +665,7 @@
           };
 
           backlight = {
-            format = "{icon}  {percent}%";
+            format = "{icon}${gap}{percent}%";
             format-icons = [ (glyph "f185") ];
           };
 
@@ -600,9 +674,9 @@
               warning = 25;
               critical = 10;
             };
-            format = "{icon}  {capacity}%";
-            format-charging = "${glyph "f0e7"}  {capacity}%";
-            format-plugged = "${glyph "f1e6"}  {capacity}%";
+            format = "{icon}${gap}{capacity}%";
+            format-charging = "${glyph "f0e7"}${gapNarrow}{capacity}%";
+            format-plugged = "${glyph "f1e6"}${gapNarrow}{capacity}%";
             format-icons = map glyph [
               "f244"
               "f243"
@@ -644,12 +718,16 @@
 
           .modules-left,
           .modules-center,
-          .modules-right {
+          #system,
+          #connection,
+          #hardware,
+          #session {
             background: alpha(@bg, 0.55);
             border: 1px solid alpha(@fg, 0.08);
             border-radius: ${r}px;
             padding: 0 6px;
           }
+          #connection, #hardware, #session { margin-left: 6px; }
 
           tooltip {
             background: alpha(@bg, 0.92);
@@ -690,6 +768,9 @@
           #power-profiles-daemon {
             padding: 0 9px;
           }
+
+          /* The mini top: a little more air. */
+          #cpu, #memory, #custom-gpu { padding: 0 12px; }
 
           #idle_inhibitor.activated { color: @yellow; }
           #network.disconnected,
