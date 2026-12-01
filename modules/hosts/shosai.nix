@@ -21,6 +21,7 @@ in
       nixos.sway
       nixos.stylix # in place of kiso's homeManager.theme: both would theme the same programs
       nixos.plymouth
+      nixos.desktop-apps
       nixos.claude-code
 
       # ─── User features ────────────────────────────────────────────────
@@ -39,6 +40,7 @@ in
           homeManager.kanna
           homeManager.sway
           homeManager.live-wallpaper
+          homeManager.desktop-apps
           homeManager.librewolf
         ];
       }

@@ -51,6 +51,10 @@
 
       # GTK apps read their settings from dconf.
       programs.dconf.enable = true;
+
+      # USB drives mounted from the session (udiskie), Bluetooth pairing from the bar (blueman).
+      services.udisks2.enable = true;
+      services.blueman.enable = true;
     };
 
   flake.modules.homeManager.sway =
@@ -261,6 +265,7 @@
               { app_id = "org.pulseaudio.pavucontrol"; }
               { app_id = "nm-connection-editor"; }
               { app_id = "swappy"; }
+              { app_id = ".blueman-manager-wrapped"; }
               { title = "Picture-in-Picture"; }
             ];
           };
@@ -353,7 +358,8 @@
             indicator = true;
             indicator-radius = 120;
             indicator-thickness = 6;
-            ignore-empty-password = true;
+            # Enter on an empty field is how the fingerprint is asked for (PAM, where fprintd is on).
+            ignore-empty-password = false;
             show-failed-attempts = true;
 
             color = col.base00;
@@ -380,6 +386,19 @@
       };
 
       services.swayosd.enable = true;
+      # Asks for the password when an app needs privileges (mounting, fprintd-enroll…): without an
+      # agent in the session, such actions just fail.
+      services.polkit-gnome.enable = true;
+      services.udiskie = {
+        enable = true;
+        tray = "never";
+      };
+      # Warmer screen after sunset, at Paris's.
+      services.wlsunset = {
+        enable = true;
+        latitude = 48.9;
+        longitude = 2.3;
+      };
       services.cliphist.enable = true;
 
       programs.foot = {
@@ -391,6 +410,12 @@
             blink = "yes";
           };
           mouse.hide-when-typing = "yes";
+          # Alt sits where Cmd does on a Mac keyboard: Alt+C/V copy and paste, as the owner's hands
+          # expect (fish's own Alt+V gives way).
+          key-bindings = {
+            clipboard-copy = "Control+Shift+c Mod1+c";
+            clipboard-paste = "Control+Shift+v Mod1+v";
+          };
         };
       };
 
@@ -465,6 +490,7 @@
             "bluetooth"
             "wireplumber"
             "backlight"
+            "power-profiles-daemon"
             "battery"
             "custom/notification"
             "custom/power"
@@ -532,6 +558,16 @@
             on-click = "foot -e nmtui";
           };
 
+          power-profiles-daemon = {
+            format = "{icon}";
+            tooltip-format = "{profile}";
+            format-icons = {
+              power-saver = glyph "f06c";
+              balanced = glyph "f24e";
+              performance = glyph "f0e7";
+            };
+          };
+
           bluetooth = {
             format = glyph "f293";
             format-connected = "${glyph "f293"} {num_connections}";
@@ -539,6 +575,7 @@
             format-disabled = "";
             tooltip-format-connected = "{device_enumerate}";
             tooltip-format-enumerate-connected = "{device_alias}";
+            on-click = "blueman-manager";
           };
 
           wireplumber = {
@@ -649,7 +686,8 @@
           #clock { padding: 0 12px; font-weight: 600; }
 
           #tray, #idle_inhibitor, #network, #bluetooth,
-          #wireplumber, #backlight, #battery, #custom-notification {
+          #wireplumber, #backlight, #battery, #custom-notification,
+          #power-profiles-daemon {
             padding: 0 9px;
           }
 
