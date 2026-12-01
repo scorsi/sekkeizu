@@ -39,7 +39,7 @@ in
           homeManager.kanna
           homeManager.sway
           homeManager.live-wallpaper
-          homeManager.qutebrowser
+          homeManager.librewolf
         ];
       }
 
