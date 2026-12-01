@@ -1,8 +1,8 @@
-# Sway desktop (SwayFX: Sway plus blur, rounded corners and shadows): greetd + tuigreet to log in,
-# waybar, foot, fuzzel, swaync, swayosd, swaylock-effects. The system side brings the session (PAM
-# for swaylock, polkit, portals), the greeter and audio; the user side brings the config. Colors and
-# fonts come from Stylix (modules/desktop/stylix.nix), which both sides need: this file only adds
-# shape and behaviour.
+# Sway desktop (SwayFX: Sway plus rounded corners and dimmed inactive windows), opaque on
+# a black background: greetd + tuigreet to log in, waybar, foot, fuzzel, swaync, swayosd,
+# swaylock-effects. The system side brings the session (PAM for swaylock, polkit, portals), the
+# greeter and audio; the user side brings the config. Colors and fonts come from Stylix
+# (modules/desktop/stylix.nix), which both sides need: this file only adds shape and behaviour.
 {
   flake.modules.nixos.sway =
     { lib, pkgs, ... }:
@@ -79,7 +79,7 @@
       };
       edge = gaps.inner + gaps.outer; # screen edge to window edge, the bar lines up on it
       border = 2;
-      radius = 12;
+      radius = 16;
       r = toString radius;
 
       # Nerd Font icon from its code point: keeps this file ASCII-only.
@@ -190,43 +190,15 @@
       };
 
       # SwayFX-only directives: stock sway would refuse them, hence extraConfig and checkConfig off.
-      # A layer shadow follows the whole surface, not what is drawn on it: off for waybar, whose
-      # surface spans the screen width around its pills.
-      layerFx = ns: shadows: ''
-        layer_effects "${ns}" {
-          blur enable;
-          blur_ignore_transparent enable;
-          shadows ${if shadows then "enable" else "disable"};
-          corner_radius ${r};
-        }
-      '';
+      # No blur, no shadows: everything is opaque on pure black, they would have nothing to show.
       swayfxConfig = ''
-        blur enable
-        blur_xray disable
-        blur_passes 3
-        blur_radius 5
-        blur_noise 0.02
-        blur_saturation 1.1
-
         corner_radius ${r}
-        shadows enable
-        shadows_on_csd disable
-        shadow_blur_radius 24
-        shadow_offset 0 6
-        shadow_color #0000007A
-        shadow_inactive_color #00000044
 
-        default_dim_inactive 0.06
+        default_dim_inactive 0.25
         dim_inactive_colors.unfocused #000000FF
         dim_inactive_colors.urgent ${c.base08}FF
 
         titlebar_separator disable
-
-        ${layerFx "waybar" false}
-        ${layerFx "launcher" true}
-        ${layerFx "swaync-notification-window" false}
-        ${layerFx "swaync-control-center" false}
-        ${layerFx "swayosd" true}
       '';
     in
     {
@@ -301,6 +273,8 @@
           defaultWorkspace = "workspace number 1";
           # waybar runs as a systemd user unit (below), not as a sway bar.
           bars = [ ];
+          # No wallpaper: a plain black background, and every surface opaque.
+          output."*".bg = "#000000 solid_color";
           startup = [ { command = "nm-applet --indicator"; } ];
           keybindings = lib.mkOptionDefault {
             "${mod}+Escape" = "exec ${lockCmd}";
@@ -489,7 +463,7 @@
         };
       };
 
-      # Floating translucent "pills", blurred by SwayFX (layer_effects "waybar"). Styled here
+      # Floating "pills" over a transparent bar. Styled here
       # rather than by Stylix's target, with the same palette.
       stylix.targets.waybar.enable = false;
       programs.waybar = {
@@ -722,7 +696,7 @@
           #connection,
           #hardware,
           #session {
-            background: alpha(@bg, 0.55);
+            background: @bg;
             border: 1px solid alpha(@fg, 0.08);
             border-radius: ${r}px;
             padding: 0 6px;
@@ -730,7 +704,7 @@
           #connection, #hardware, #session { margin-left: 6px; }
 
           tooltip {
-            background: alpha(@bg, 0.92);
+            background: @bg;
             border: 1px solid alpha(@accent, 0.35);
             border-radius: ${r}px;
           }

@@ -39,7 +39,6 @@ in
           homeManager.tmux
           homeManager.kanna
           homeManager.sway
-          homeManager.live-wallpaper
           homeManager.desktop-apps
           homeManager.librewolf
         ];

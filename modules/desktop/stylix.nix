@@ -17,16 +17,6 @@
         base16Scheme = ./yukiyo.yaml;
         polarity = "dark";
 
-        # Soft radial gradient drawn from the palette, so it follows any scheme. Colors come from
-        # base16Scheme, not from the image, so there is no cycle. Swap for a file to use a picture.
-        image =
-          let
-            c = config.lib.stylix.colors.withHashtag;
-          in
-          pkgs.runCommand "gradient-wallpaper.png" { nativeBuildInputs = [ pkgs.imagemagick ]; } ''
-            magick -size 2560x1600 radial-gradient:"${c.base02}"-"${c.base00}" "$out"
-          '';
-
         fonts = {
           sansSerif = {
             package = pkgs.inter;
@@ -53,12 +43,6 @@
           package = pkgs.bibata-cursors;
           name = "Bibata-Modern-Ice";
           size = 24;
-        };
-
-        # Translucent surfaces, blurred behind by SwayFX (modules/desktop/sway.nix).
-        opacity = {
-          terminal = 0.85;
-          popups = 0.88;
         };
       };
 
