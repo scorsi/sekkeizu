@@ -19,6 +19,7 @@ repository with git-crypt (see [Encrypted trees](#encrypted-trees)).
 | `ishizue` | NixOS VM on jiban (vfkit) | NixOS |
 | `torii-cdg` | Vultr instance, Paris | NixOS |
 | `hashira-01`, `hashira-02` | Lenovo ThinkCentre M75q, home LAN | NixOS |
+| `shosai`  | Dell Latitude 7440      | NixOS |
 
 ## Layout
 
@@ -31,6 +32,7 @@ modules/
   backup/  azukari: the object store on hashira-01 and each node's backup exports
   cache/   oroshi: the Nix binary cache on hashira-01, its readers and jiban's uploader
   network/ kekkai, annai, hanko, genkan
+  desktop/ the Sway session of a workstation (sway, qutebrowser)
   vm/      NixOS guest base for VMs on a Mac (vfkit, EFI)
   flake/   this repo's apps (rekey-host, set-autologin-password); the rest of the plumbing is kiso's
   hosts/   one file per machine: its identity + the features it imports

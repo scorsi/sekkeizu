@@ -1,9 +1,10 @@
-# Claude Code CLI. The package is unfree in nixpkgs: the darwin half whitelists it
-# (with useGlobalPkgs, nixpkgs config lives at the system level, not in home-manager).
+# Claude Code CLI. The package is unfree in nixpkgs, and with useGlobalPkgs its nixpkgs config
+# lives at the system level rather than in home-manager: hence `nixpkgsConfig` below, the same
+# on darwin and on nixos.
 # The status line is shiori, its own flake: it patches settings.json's statusLine key itself.
 { inputs, ... }:
-{
-  flake.modules.darwin.claude-code = {
+let
+  nixpkgsConfig = {
     nixpkgs.config.allowUnfreePredicate = pkg: (pkg.pname or "") == "claude-code";
     # nixpkgs packaging lags upstream releases by weeks; override just the binary manifest
     # (same mechanism nixpkgs' own update.sh uses) to track current claude-code. Drop this
@@ -16,6 +17,10 @@
       })
     ];
   };
+in
+{
+  flake.modules.darwin.claude-code = nixpkgsConfig;
+  flake.modules.nixos.claude-code = nixpkgsConfig;
 
   flake.modules.homeManager.claude-code =
     {
