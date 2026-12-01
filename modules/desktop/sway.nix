@@ -82,13 +82,65 @@
       radius = 16;
       r = toString radius;
 
-      # Nerd Font icon from its code point: keeps this file ASCII-only.
-      glyph = code: builtins.fromJSON ''"\u${code}"'';
+      # Nerd Font icon from its code point: keeps this file ASCII-only. JSON spells code points past
+      # U+FFFF (Material Design icons) as a UTF-16 surrogate pair.
+      glyph =
+        code:
+        let
+          n = lib.fromHexString code;
+          hex = i: lib.toLower (lib.toHexString i);
+        in
+        builtins.fromJSON (
+          if n < 65536 then
+            ''"\u${code}"''
+          else
+            ''"\u${hex (55296 + (n - 65536) / 1024)}\u${hex (56320 + lib.mod (n - 65536) 1024)}"''
+        );
       # Between an icon and its value: an em space. Plain spaces are narrow in Inter and Nerd Font
       # icons overflow to their right, so two of them still read as glued.
       gap = glyph "2003";
       # Half that after the narrow icons (bolt, plug), which do not overflow.
       gapNarrow = glyph "2002";
+
+      # The Wi-Fi and Bluetooth menus: fuzzel as a small list in the top-right corner, placed exactly
+      # like a window (the same gap below the bar and from the screen's edge), as tall as its
+      # content, the menu's icon as prompt.
+      # Named `fuzzel` because networkmanager_dmenu goes by the binary's name to add --password, and
+      # drops any --prompt from its command: the prompt rides in BAR_MENU_PROMPT instead. The
+      # y-margin counts from the bar's exclusive zone, not from the screen's top.
+      barMenu = "${pkgs.writeShellScriptBin "fuzzel" ''
+        exec ${lib.getExe pkgs.fuzzel} --dmenu --anchor top-right --width 32 --lines 12 \
+          --minimal-lines --x-margin ${toString edge} --y-margin ${toString edge} \
+          --prompt "''${BAR_MENU_PROMPT:-> }" "$@"
+      ''}/bin/fuzzel";
+      # Wi-Fi only: Bluetooth has its own menu, and this laptop has no WWAN modem.
+      # Shaped like bzmenu's: the networks and a rescan on top, everything else in a Settings submenu.
+      networkmanagerDmenu =
+        let
+          settingsSubmenu = pkgs.writeText "settings-submenu.py" (
+            lib.concatMapStrings (line: "    ${line}\n") [
+              ''rescan = [a for a in other_actions if a.name == "Rescan WiFi Networks"]''
+              "settings = [a for a in other_actions if a not in rescan] + saved_actions"
+              "for a in rescan: a.name = \"${glyph "f021"}    Scan for Networks\""
+              ''other_actions = rescan + [Action("${glyph "f013"}    Settings", lambda: get_selection(settings)())]''
+              "saved_actions = []"
+            ]
+          );
+        in
+        pkgs.networkmanager_dmenu.overrideAttrs (old: {
+          postPatch = (old.postPatch or "") + ''
+            substituteInPlace networkmanager_dmenu \
+              --replace-fail "    if bluetooth_enabled is not None:" "    if False:" \
+              --replace-fail 'return [Action(f"{wwan_action} WWAN", toggle_wwan, not wwan_enabled)]' "return []" \
+              --replace-fail "    actions = combine_actions(" "$(cat ${settingsSubmenu})"$'\n'"    actions = combine_actions("
+          '';
+        });
+      wifiMenu = "BAR_MENU_PROMPT='${glyph "f1eb"}${gap}' ${lib.getExe networkmanagerDmenu}";
+      bluetoothMenu = lib.concatStringsSep " " [
+        "BAR_MENU_PROMPT='${glyph "f293"}${gap}' ${lib.getExe pkgs.bzmenu}"
+        "--launcher custom --launcher-command \"${barMenu} --placeholder '{hint}'\""
+        "--spaces 4 --interactive"
+      ];
 
       swaymsg = "${osConfig.programs.sway.package}/bin/swaymsg";
       swayosd = "${config.services.swayosd.package}/bin/swayosd-client";
@@ -389,6 +441,24 @@
       # Asks for the password when an app needs privileges (mounting, fprintd-enroll…): without an
       # agent in the session, such actions just fail.
       services.polkit-gnome.enable = true;
+      xdg.configFile."networkmanager-dmenu/config.ini".text = lib.generators.toINI { } {
+        dmenu = {
+          dmenu_command = barMenu;
+          active_chars = "${glyph "f00c"}${gapNarrow}";
+          # Signal from none to full.
+          wifi_icons = lib.concatMapStrings glyph [
+            "f092f"
+            "f091f"
+            "f0922"
+            "f0925"
+            "f0928"
+          ];
+          format = "{icon}${gap}{name}";
+          compact = true;
+        };
+        dmenu_passphrase.obscure = true;
+      };
+
       services.udiskie = {
         enable = true;
         tray = "never";
@@ -603,7 +673,9 @@
             tooltip-format-wifi = "{essid} · {signalStrength}%\n{ipaddr}";
             tooltip-format-ethernet = "{ifname}\n{ipaddr}";
             tooltip-format-disconnected = "Disconnected";
-            on-click = "foot -e nmtui";
+            # Wi-Fi and Bluetooth pick from fuzzel, like the launcher; the full tools on right click.
+            on-click = wifiMenu;
+            on-click-right = "foot -e nmtui";
           };
 
           power-profiles-daemon = {
@@ -623,7 +695,8 @@
             format-disabled = "";
             tooltip-format-connected = "{device_enumerate}";
             tooltip-format-enumerate-connected = "{device_alias}";
-            on-click = "blueman-manager";
+            on-click = bluetoothMenu;
+            on-click-right = "blueman-manager";
           };
 
           wireplumber = {
