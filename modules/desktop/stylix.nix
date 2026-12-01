@@ -12,8 +12,9 @@
 
       stylix = {
         enable = true;
-        # The palette: any pkgs.base16-schemes theme, or an attrset { base00 = "1e1e2e"; … base0F }.
-        base16Scheme = "${pkgs.base16-schemes}/share/themes/catppuccin-mocha.yaml";
+        # Yukiyo, the owner's palette (base24; Stylix reads base00…0F). Generated, not hand-edited: see the
+        # header of yukiyo.yaml.
+        base16Scheme = ./yukiyo.yaml;
         polarity = "dark";
 
         # Soft radial gradient drawn from the palette, so it follows any scheme. Colors come from
