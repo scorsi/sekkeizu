@@ -21,6 +21,29 @@
         "sd_mod"
       ];
       boot.kernelModules = [ "kvm-intel" ];
+      # Early KMS: loaded after the LUKS prompt, i915 came up seconds before greetd, and the greeter or
+      # sway started against a GPU udev had not finished setting up ("no GPU", the login loop). It also
+      # gives Plymouth the native mode from the start.
+      boot.initrd.kernelModules = [ "i915" ];
+      # The IPU6 webcam (ov02c10 behind the IVSC/LJCA bridge) is barely supported, and its stack
+      # holds the boot in deferred probing until the kernel gives up (~23 s); logind would not hand
+      # out the GPU before that. Off: no webcam, a login that works on first try.
+      boot.blacklistedKernelModules = [
+        "intel_ipu6"
+        "intel_ipu6_isys"
+        "ipu_bridge"
+        "ov02c10"
+        "ivsc_csi"
+        "ivsc_ace"
+        "mei_vsc"
+        "mei_vsc_hw"
+        "intel_skl_int3472_discrete"
+        "intel_skl_int3472_tps68470"
+        "usb_ljca"
+        "gpio_ljca"
+        "i2c_ljca"
+        "spi_ljca"
+      ];
       hardware.cpu.intel.updateMicrocode = true;
       # Wi-Fi (iwlwifi) and Bluetooth firmware.
       hardware.enableRedistributableFirmware = true;

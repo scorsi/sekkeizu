@@ -32,6 +32,12 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    # One base16 palette applied to the whole Sway desktop (modules/desktop/stylix.nix).
+    stylix = {
+      url = "github:nix-community/stylix/release-26.05";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     # Encrypted secrets, decrypted at activation with the host's SSH key (see modules/base/secrets.nix).
     sops-nix = {
       url = "github:Mic92/sops-nix";
